@@ -350,6 +350,28 @@ function initTables() {
       T.merge[x * 336 + y] = bad ? -1 : COORD.URtoDF.get(b);
     }
   }
+  // Phase-1 pruning table (flip, twist): distance to flip=0 AND twist=0.
+  // Built by queue BFS from the solved coordinate (faster than the scan
+  // approach for a 4.5M-entry table). Index = flip * N_TWIST + twist.
+  {
+    const size = N_FLIP * N_TWIST;
+    const table = new Uint8Array(size).fill(255);
+    table[0] = 0;
+    const queue = new Int32Array(size);
+    let qh = 0, qt = 0;
+    queue[qt++] = 0;
+    while (qh < qt) {
+      const i = queue[qh++];
+      const d = table[i] + 1;
+      const flip = (i / N_TWIST) | 0;
+      const twist = i % N_TWIST;
+      for (let m = 0; m < 18; m++) {
+        const j = T.flip[flip * 18 + m] * N_TWIST + T.twist[twist * 18 + m];
+        if (table[j] === 255) { table[j] = d; queue[qt++] = j; }
+      }
+    }
+    T.flipTwist = table;
+  }
   const all18 = Array.from({ length: 18 }, (_, m) => m);
   // Phase-1 pruning: (slice, twist) and (slice, flip) combined.
   T.sliceTwist = buildPruneTable(N_SLICE1 * N_TWIST, all18, (i, m) => {
@@ -404,7 +426,7 @@ function solveCube(cube: Cube, maxLength: number, nodeBudget: number): { moves: 
   let stop = false;
 
   const dist1 = (flip: number, twist: number, slice: number): number =>
-    Math.max(T.sliceFlip[N_SLICE1 * flip + slice], T.sliceTwist[N_SLICE1 * twist + slice]);
+    Math.max(T.sliceFlip[N_SLICE1 * flip + slice], T.sliceTwist[N_SLICE1 * twist + slice], T.flipTwist[flip * N_TWIST + twist]);
   const dist2 = (urtodf: number, urftodlf: number, frtobr: number, parity: number): number =>
     Math.max(
       T.sliceURtoDFParity[(N_SLICE2 * urtodf + frtobr) * 2 + parity],
@@ -478,7 +500,7 @@ function solveCube(cube: Cube, maxLength: number, nodeBudget: number): { moves: 
 // ---------------------------------------------------------------- driver
 // Node budget per cube. Tuned by local timing: the whole set of 10 must fit
 // the 60-second wall with margin, on 1 CPU. Deterministic: a fixed count.
-const NODES_PER_CUBE = 20000000;
+const NODES_PER_CUBE = 35000000;
 const MAX_LEN = 22;
 
 export { Cube, solveCube, MOVE_NAME, BASE, CORNER_FACELET, EDGE_FACELET };
